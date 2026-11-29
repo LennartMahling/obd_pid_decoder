@@ -346,4 +346,37 @@ namespace obd::decoder
 
         return MAF;
     }
+
+    std::optional<double> decodeRuntime(std::string rawResponse)
+    {
+        const auto frame = decodeFrame(rawResponse);
+        if (!frame.has_value())
+        {
+            return std::nullopt;
+        }
+
+        const bool isMode01 = (frame->mode == 0x41); // Aktuelle Diagnosedaten (Live-Daten, z. B. RPM, Speed)
+        const bool isMode02 = (frame->mode  == 0x42); // Freeze-Frame-Daten (Momentaufnahme bei Fehler)
+        const bool isMode03 = (frame->mode  == 0x43); // Gespeicherte Fehlercodes (DTCs)
+        const bool isMode04 = (frame->mode  == 0x44); // Fehlercodes und Readiness-Monitore loeschen
+        const bool isMode05 = (frame->mode  == 0x45); // Lambdasonden-Testwerte (CAN nutzt meist Mode 06)
+        const bool isMode06 = (frame->mode  == 0x46); // Ueberwachungs-/Pruefergebnisse bestimmter Komponenten
+        const bool isMode07 = (frame->mode  == 0x47); // Fehlercodes aus dem aktuellen/letzten Fahrzyklus (Pending DTCs)
+        const bool isMode08 = (frame->mode  == 0x48); // Steuerung von Bord-Systemen / Komponenten
+        const bool isMode09 = (frame->mode  == 0x49); // Fahrzeuginformationen (z. B. VIN, CALID)
+        const bool isMode0A = (frame->mode  == 0x4A); // Permanent gespeicherte Fehlercodes (Permanent DTCs)
+
+        const bool isRuntimePid = (frame->pid == 0x1F);
+        const bool hasTwoBytes = (frame->dataBytes.size() >= 2);
+        if (!isMode01 || !isRuntimePid || !hasTwoBytes)
+        {
+            return std::nullopt;
+        }
+
+        const double a = (frame->dataBytes[0]);
+        const double b = (frame->dataBytes[1]);
+        const double runtime = (256.0 * a) + b;
+
+        return runtime;
+    }
 }

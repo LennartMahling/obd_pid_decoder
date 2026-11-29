@@ -23,4 +23,5 @@ namespace obd::decoder
     std::optional<double> decodeVehicleSpeed(std::string rawResponse);
     std::optional<double> decodeThrottlePosition(std::string rawResponse);
     std::optional<double> decodeMAF(std::string rawResponse);
+    std::optional<double> decodeRuntime(std::string rawResponse);
 }

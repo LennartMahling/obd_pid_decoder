@@ -8,13 +8,11 @@
 int main() {
     const std::vector<std::string> testCases = {
         "41 0C 1A F8",          // RPM
-        "41 05 1A F8",          // Coolant Temp
+        "41 05 1A F8",           // Coolant Temp
         "41 0D 3C",             // Vehicle Speed
         "41 11 F8",             // Throttle Position
         "41 10 1A F8",          // Mass Air Flow
-        "41 0C 1A F80",         //
-        "NO DATA",              //
-        ""                      //
+        "41 1F 1A B8",          // Runtime
     };
 
     for (const std::string& raw : testCases) {
@@ -118,6 +116,17 @@ int main() {
             else
             {
                 std::cout << "  Mass Air Flow: " << MAF.value() << " g/s\n";
+            }
+
+            const auto runtime = obd::decoder::decodeRuntime(raw);
+            if (!runtime.has_value())
+            {
+                std::cout << "  Runtime: std::nullopt (ungueltig oder nicht PID 1F)\n";
+            }
+            else
+            {
+                std::cout << "  Runtime: " << runtime.value() << " s\n";
+                std::cout << "  Runtime: " << runtime.value() / 60 << " min\n";
             }
 
         }
