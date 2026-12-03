@@ -187,7 +187,17 @@ namespace obd::decoder
         }
     }
 
-    std::optional<double> decodeRPM(std::string rawResponse)
+    struct decodedData
+    {
+        std::optional<double> rpm = std::nullopt;
+        std::optional<double> coolantTemp = std::nullopt;
+        std::optional<double> vehicleSpeed = std::nullopt;
+        std::optional<double> throttlePosition = std::nullopt;
+        std::optional<double> maf = std::nullopt;
+        std::optional<double> runtime = std::nullopt;
+    };
+
+    std::optional<decodedData> dispatchFrame(const std::string& rawResponse)
     {
         const auto frame = decodeFrame(rawResponse);
         if (!frame.has_value())
@@ -195,186 +205,86 @@ namespace obd::decoder
             return std::nullopt;
         }
 
-        const bool isMode01 = (frame->mode == 0x41); // Aktuelle Diagnosedaten (Live-Daten, z. B. RPM, Speed)
-        const bool isMode02 = (frame->mode  == 0x42); // Freeze-Frame-Daten (Momentaufnahme bei Fehler)
-        const bool isMode03 = (frame->mode  == 0x43); // Gespeicherte Fehlercodes (DTCs)
-        const bool isMode04 = (frame->mode  == 0x44); // Fehlercodes und Readiness-Monitore loeschen
-        const bool isMode05 = (frame->mode  == 0x45); // Lambdasonden-Testwerte (CAN nutzt meist Mode 06)
-        const bool isMode06 = (frame->mode  == 0x46); // Ueberwachungs-/Pruefergebnisse bestimmter Komponenten
-        const bool isMode07 = (frame->mode  == 0x47); // Fehlercodes aus dem aktuellen/letzten Fahrzyklus (Pending DTCs)
-        const bool isMode08 = (frame->mode  == 0x48); // Steuerung von Bord-Systemen / Komponenten
-        const bool isMode09 = (frame->mode  == 0x49); // Fahrzeuginformationen (z. B. VIN, CALID)
-        const bool isMode0A = (frame->mode  == 0x4A); // Permanent gespeicherte Fehlercodes (Permanent DTCs)
+        decodedData data;
 
-        const bool isRpmPid = (frame->pid == 0x0C);
-        const bool hasTwoBytes = (frame->dataBytes.size() >= 2);
-        if (!isMode01 || !isRpmPid || !hasTwoBytes)
+        if (frame->mode == 0x41)
         {
-            return std::nullopt;
+            const bool hasOneByte = (frame->dataBytes.size() == 1);
+            const bool hasTwoBytes = (frame->dataBytes.size() == 2);
+
+            if (frame->pid == 0x0C && hasTwoBytes)
+            {
+                data.rpm = decodeRPM(frame->dataBytes);
+            }
+            else if (frame->pid == 0x05 && hasOneByte)
+            {
+                data.coolantTemp = decodeCoolantTemp(frame->dataBytes);
+            }
+            else if (frame->pid == 0x0D && hasOneByte)
+            {
+                data.vehicleSpeed = decodeVehicleSpeed(frame->dataBytes);
+            }
+            else if (frame->pid == 0x10 && hasTwoBytes)
+            {
+                data.maf = decodeMAF(frame->dataBytes);
+            }
+            else if (frame->pid == 0x11 && hasOneByte)
+            {
+                data.throttlePosition = decodeThrottlePosition(frame->dataBytes);
+            }
+            else if (frame->pid == 0x1F && hasTwoBytes)
+            {
+                data.runtime = decodeRuntime(frame->dataBytes);
+            }
         }
 
-        const double a = static_cast<double>(frame->dataBytes[0]);
-        const double b = static_cast<double>(frame->dataBytes[1]);
-        const double rpm = ((a * 256) + b) / 40;
+        return data;
+    }
+
+    std::optional<double> decodeRPM(const std::vector<uint8_t>& dataBytes)
+    {
+        const double a = (dataBytes[0]);
+        const double b = (dataBytes[1]);
+        const double rpm = ((a * 256) + b) / 4.0;
 
         return rpm;
     }
 
-    std::optional<double> decodeCoolantTemp(std::string rawResponse)
+    std::optional<double> decodeCoolantTemp(const std::vector<uint8_t>& dataBytes)
     {
-        const auto frame = decodeFrame(rawResponse);
-        if (!frame.has_value())
-        {
-            return std::nullopt;
-        }
-
-        const bool isMode01 = (frame->mode == 0x41); // Aktuelle Diagnosedaten (Live-Daten, z. B. RPM, Speed)
-        const bool isMode02 = (frame->mode  == 0x42); // Freeze-Frame-Daten (Momentaufnahme bei Fehler)
-        const bool isMode03 = (frame->mode  == 0x43); // Gespeicherte Fehlercodes (DTCs)
-        const bool isMode04 = (frame->mode  == 0x44); // Fehlercodes und Readiness-Monitore loeschen
-        const bool isMode05 = (frame->mode  == 0x45); // Lambdasonden-Testwerte (CAN nutzt meist Mode 06)
-        const bool isMode06 = (frame->mode  == 0x46); // Ueberwachungs-/Pruefergebnisse bestimmter Komponenten
-        const bool isMode07 = (frame->mode  == 0x47); // Fehlercodes aus dem aktuellen/letzten Fahrzyklus (Pending DTCs)
-        const bool isMode08 = (frame->mode  == 0x48); // Steuerung von Bord-Systemen / Komponenten
-        const bool isMode09 = (frame->mode  == 0x49); // Fahrzeuginformationen (z. B. VIN, CALID)
-        const bool isMode0A = (frame->mode  == 0x4A); // Permanent gespeicherte Fehlercodes (Permanent DTCs)
-
-        const bool isCoolantTempPid = (frame->pid == 0x05);
-        const bool hasOneByte = (frame->dataBytes.size() >= 1);
-        if (!isMode01 || !isCoolantTempPid || !hasOneByte)
-        {
-            return std::nullopt;
-        }
-
-        const double tempC = static_cast<double>(frame->dataBytes[0]) - 40;
+        const double tempC = static_cast<double>(dataBytes[0]) - 40;
 
         return tempC;
     }
 
-    std::optional<double> decodeVehicleSpeed(std::string rawResponse)
+    std::optional<double> decodeVehicleSpeed(const std::vector<uint8_t>& dataBytes)
     {
-        const auto frame = decodeFrame(rawResponse);
-        if (!frame.has_value())
-        {
-            return std::nullopt;
-        }
-
-        const bool isMode01 = (frame->mode == 0x41); // Aktuelle Diagnosedaten (Live-Daten, z. B. RPM, Speed)
-        const bool isMode02 = (frame->mode  == 0x42); // Freeze-Frame-Daten (Momentaufnahme bei Fehler)
-        const bool isMode03 = (frame->mode  == 0x43); // Gespeicherte Fehlercodes (DTCs)
-        const bool isMode04 = (frame->mode  == 0x44); // Fehlercodes und Readiness-Monitore loeschen
-        const bool isMode05 = (frame->mode  == 0x45); // Lambdasonden-Testwerte (CAN nutzt meist Mode 06)
-        const bool isMode06 = (frame->mode  == 0x46); // Ueberwachungs-/Pruefergebnisse bestimmter Komponenten
-        const bool isMode07 = (frame->mode  == 0x47); // Fehlercodes aus dem aktuellen/letzten Fahrzyklus (Pending DTCs)
-        const bool isMode08 = (frame->mode  == 0x48); // Steuerung von Bord-Systemen / Komponenten
-        const bool isMode09 = (frame->mode  == 0x49); // Fahrzeuginformationen (z. B. VIN, CALID)
-        const bool isMode0A = (frame->mode  == 0x4A); // Permanent gespeicherte Fehlercodes (Permanent DTCs)
-
-        const bool isVehicleSpeedpPid = (frame->pid == 0x0D);
-        const bool hasOneByte = (frame->dataBytes.size() >= 1);
-        if (!isMode01 || !isVehicleSpeedpPid || !hasOneByte)
-        {
-            return std::nullopt;
-        }
-
-        const double speed = (frame->dataBytes[0]);
+        const double speed = (dataBytes[0]);
 
         return speed;
     }
 
-    std::optional<double> decodeThrottlePosition(std::string rawResponse)
+    std::optional<double> decodeThrottlePosition(const std::vector<uint8_t>& dataBytes)
     {
-        const auto frame = decodeFrame(rawResponse);
-        if (!frame.has_value())
-        {
-            return std::nullopt;
-        }
-
-        const bool isMode01 = (frame->mode == 0x41); // Aktuelle Diagnosedaten (Live-Daten, z. B. RPM, Speed)
-        const bool isMode02 = (frame->mode  == 0x42); // Freeze-Frame-Daten (Momentaufnahme bei Fehler)
-        const bool isMode03 = (frame->mode  == 0x43); // Gespeicherte Fehlercodes (DTCs)
-        const bool isMode04 = (frame->mode  == 0x44); // Fehlercodes und Readiness-Monitore loeschen
-        const bool isMode05 = (frame->mode  == 0x45); // Lambdasonden-Testwerte (CAN nutzt meist Mode 06)
-        const bool isMode06 = (frame->mode  == 0x46); // Ueberwachungs-/Pruefergebnisse bestimmter Komponenten
-        const bool isMode07 = (frame->mode  == 0x47); // Fehlercodes aus dem aktuellen/letzten Fahrzyklus (Pending DTCs)
-        const bool isMode08 = (frame->mode  == 0x48); // Steuerung von Bord-Systemen / Komponenten
-        const bool isMode09 = (frame->mode  == 0x49); // Fahrzeuginformationen (z. B. VIN, CALID)
-        const bool isMode0A = (frame->mode  == 0x4A); // Permanent gespeicherte Fehlercodes (Permanent DTCs)
-
-        const bool isThrottlePositionPid = (frame->pid == 0x11);
-        const bool hasOneByte = (frame->dataBytes.size() >= 1);
-        if (!isMode01 || !isThrottlePositionPid || !hasOneByte)
-        {
-            return std::nullopt;
-        }
-
-        const double a = (frame->dataBytes[0]);
+        const double a = (dataBytes[0]);
         const double throttlePosition = ((100.0/255.0)* a);
 
         return throttlePosition;
     }
 
-    std::optional<double> decodeMAF(std::string rawResponse)
+    std::optional<double> decodeMAF(const std::vector<uint8_t>& dataBytes)
     {
-        const auto frame = decodeFrame(rawResponse);
-        if (!frame.has_value())
-        {
-            return std::nullopt;
-        }
-
-        const bool isMode01 = (frame->mode == 0x41); // Aktuelle Diagnosedaten (Live-Daten, z. B. RPM, Speed)
-        const bool isMode02 = (frame->mode  == 0x42); // Freeze-Frame-Daten (Momentaufnahme bei Fehler)
-        const bool isMode03 = (frame->mode  == 0x43); // Gespeicherte Fehlercodes (DTCs)
-        const bool isMode04 = (frame->mode  == 0x44); // Fehlercodes und Readiness-Monitore loeschen
-        const bool isMode05 = (frame->mode  == 0x45); // Lambdasonden-Testwerte (CAN nutzt meist Mode 06)
-        const bool isMode06 = (frame->mode  == 0x46); // Ueberwachungs-/Pruefergebnisse bestimmter Komponenten
-        const bool isMode07 = (frame->mode  == 0x47); // Fehlercodes aus dem aktuellen/letzten Fahrzyklus (Pending DTCs)
-        const bool isMode08 = (frame->mode  == 0x48); // Steuerung von Bord-Systemen / Komponenten
-        const bool isMode09 = (frame->mode  == 0x49); // Fahrzeuginformationen (z. B. VIN, CALID)
-        const bool isMode0A = (frame->mode  == 0x4A); // Permanent gespeicherte Fehlercodes (Permanent DTCs)
-
-        const bool isMAFPid = (frame->pid == 0x10);
-        const bool hasTwoBytes = (frame->dataBytes.size() >= 2);
-        if (!isMode01 || !isMAFPid || !hasTwoBytes)
-        {
-            return std::nullopt;
-        }
-
-        const double a = (frame->dataBytes[0]);
-        const double b = (frame->dataBytes[1]);
+        const double a = (dataBytes[0]);
+        const double b = (dataBytes[1]);
         const double MAF = ((256.0 * a) + b ) / 100.0 ;
 
         return MAF;
     }
 
-    std::optional<double> decodeRuntime(std::string rawResponse)
+    std::optional<double> decodeRuntime(const std::vector<uint8_t>& dataBytes)
     {
-        const auto frame = decodeFrame(rawResponse);
-        if (!frame.has_value())
-        {
-            return std::nullopt;
-        }
-
-        const bool isMode01 = (frame->mode == 0x41); // Aktuelle Diagnosedaten (Live-Daten, z. B. RPM, Speed)
-        const bool isMode02 = (frame->mode  == 0x42); // Freeze-Frame-Daten (Momentaufnahme bei Fehler)
-        const bool isMode03 = (frame->mode  == 0x43); // Gespeicherte Fehlercodes (DTCs)
-        const bool isMode04 = (frame->mode  == 0x44); // Fehlercodes und Readiness-Monitore loeschen
-        const bool isMode05 = (frame->mode  == 0x45); // Lambdasonden-Testwerte (CAN nutzt meist Mode 06)
-        const bool isMode06 = (frame->mode  == 0x46); // Ueberwachungs-/Pruefergebnisse bestimmter Komponenten
-        const bool isMode07 = (frame->mode  == 0x47); // Fehlercodes aus dem aktuellen/letzten Fahrzyklus (Pending DTCs)
-        const bool isMode08 = (frame->mode  == 0x48); // Steuerung von Bord-Systemen / Komponenten
-        const bool isMode09 = (frame->mode  == 0x49); // Fahrzeuginformationen (z. B. VIN, CALID)
-        const bool isMode0A = (frame->mode  == 0x4A); // Permanent gespeicherte Fehlercodes (Permanent DTCs)
-
-        const bool isRuntimePid = (frame->pid == 0x1F);
-        const bool hasTwoBytes = (frame->dataBytes.size() >= 2);
-        if (!isMode01 || !isRuntimePid || !hasTwoBytes)
-        {
-            return std::nullopt;
-        }
-
-        const double a = (frame->dataBytes[0]);
-        const double b = (frame->dataBytes[1]);
+        const double a = (dataBytes[0]);
+        const double b = (dataBytes[1]);
         const double runtime = (256.0 * a) + b;
 
         return runtime;

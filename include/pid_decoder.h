@@ -18,10 +18,10 @@ namespace obd::decoder
     //Funktionen
     std::optional<ParsedResponse> parse(std::string rawResponse);
     std::optional<uint8_t> hexToDec(std::string hexByte);
-    std::optional<double> decodeRPM(std::string rawResponse);
-    std::optional<double> decodeCoolantTemp(std::string rawResponse);
-    std::optional<double> decodeVehicleSpeed(std::string rawResponse);
-    std::optional<double> decodeThrottlePosition(std::string rawResponse);
-    std::optional<double> decodeMAF(std::string rawResponse);
-    std::optional<double> decodeRuntime(std::string rawResponse);
+    std::optional<double> decodeRPM(const std::vector<uint8_t>& dataBytes);
+    std::optional<double> decodeCoolantTemp(const std::vector<uint8_t>& dataBytes);
+    std::optional<double> decodeVehicleSpeed(const std::vector<uint8_t>& dataBytes);
+    std::optional<double> decodeThrottlePosition(const std::vector<uint8_t>& dataBytes);
+    std::optional<double> decodeMAF(const std::vector<uint8_t>& dataBytes);
+    std::optional<double> decodeRuntime(const std::vector<uint8_t>& dataBytes);
 }
