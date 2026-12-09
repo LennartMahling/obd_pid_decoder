@@ -187,16 +187,6 @@ namespace obd::decoder
         }
     }
 
-    struct decodedData
-    {
-        std::optional<double> rpm = std::nullopt;
-        std::optional<double> coolantTemp = std::nullopt;
-        std::optional<double> vehicleSpeed = std::nullopt;
-        std::optional<double> throttlePosition = std::nullopt;
-        std::optional<double> maf = std::nullopt;
-        std::optional<double> runtime = std::nullopt;
-    };
-
     std::optional<decodedData> dispatchFrame(const std::string& rawResponse)
     {
         const auto frame = decodeFrame(rawResponse);
